@@ -8,11 +8,12 @@ import {
   ActivityIndicator,
   Alert,
 } from 'react-native';
-import { getAdminStats, clearSession } from '../db/database';
+import { getAdminStats, clearSession, getSession } from '../db/database';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-const AdminDashboard = ({ onLogout }) => {
+const AdminDashboard = ({ navigation }) => {
   const [data, setData] = useState(null);
+  const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -21,8 +22,11 @@ const AdminDashboard = ({ onLogout }) => {
 
   const fetchDashboard = async () => {
     try {
+      const s = await getSession();
+      setSession(s);
       const stats = await getAdminStats();
       setData(stats);
+      console.log(stats);
     } catch (err) {
       Alert.alert('Error', 'Gagal mengambil data!');
       console.error(err);
@@ -31,9 +35,9 @@ const AdminDashboard = ({ onLogout }) => {
     }
   };
 
-  const handleLogout = async () => {
-    await clearSession();
-    onLogout();
+  const handleLogout = () => {
+    clearSession();
+    navigation.replace('login');
   };
 
   if (loading) {
@@ -48,7 +52,7 @@ const AdminDashboard = ({ onLogout }) => {
     <SafeAreaView style={styles.container}>
       <ScrollView>
         <View style={styles.header}>
-          <Text style={styles.headerTitle}>Kost Admin</Text>
+          <Text style={styles.headerTitle}>Halo {session?.nama ?? '-'}</Text>
           <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
             <Text style={styles.logoutText}>Logout</Text>
           </TouchableOpacity>

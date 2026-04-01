@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { loginUser, saveSession } from '../db/database';
 
-const LoginScreen = ({ onLogin }) => {
+const LoginScreen = ({ navigation }) => {
   const [email, setEmail] = useState('');
   const [pass, setPass] = useState('');
   const [loading, setLoading] = useState(false);
@@ -26,8 +26,8 @@ const LoginScreen = ({ onLogin }) => {
       const user = await loginUser(email, pass);
 
       if (user) {
-        await saveSession(user.id, user.email, user.role, user.nama);
-        onLogin(user.role);
+        saveSession(user.id, user.email, user.role, user.nama, user.token);
+        navigation.replace(user.role === 'admin' ? 'admin' : 'penyewa');
       } else {
         Alert.alert('Error', 'Email atau password salah!');
       }

@@ -1,5 +1,7 @@
 import SQLite from 'react-native-sqlite-storage';
 
+const API_URL = 'http://192.168.0.9/server/api';
+
 const db = SQLite.openDatabase(
   { name: 'kost.db', location: 'default' },
   () => console.log('DB opened'),
@@ -8,95 +10,62 @@ const db = SQLite.openDatabase(
 
 export const initDB = () => {
   db.transaction(tx => {
-    tx.executeSql(`CREATE TABLE IF NOT EXISTS users (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      email TEXT NOT NULL,
-      password TEXT NOT NULL,
-      role TEXT NOT NULL,
-      nama TEXT NOT NULL
+    tx.executeSql(`CREATE TABLE IF NOT EXISTS session (
+      id INTEGER, email TEXT, role TEXT, nama TEXT, token TEXT
     )`);
 
-    tx.executeSql(`CREATE TABLE IF NOT EXISTS kamar (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      nomor_kamar TEXT NOT NULL,
-      fasilitas TEXT NOT NULL,
-      harga INTEGER NOT NULL,
-      status TEXT NOT NULL
+    tx.executeSql(`CREATE TABLE IF NOT EXISTS dashboard_cache (
+      key TEXT PRIMARY KEY, data TEXT
     )`);
-
-    tx.executeSql(`CREATE TABLE IF NOT EXISTS tagihan (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      id_user INTEGER NOT NULL,
-      kode_invoice TEXT NOT NULL,
-      total INTEGER NOT NULL,
-      jatuh_tempo TEXT NOT NULL,
-      status TEXT NOT NULL
-    )`);
-
-    tx.executeSql(`CREATE TABLE IF NOT EXISTS keluhan (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      id_user INTEGER NOT NULL,
-      judul TEXT NOT NULL,
-      status TEXT NOT NULL,
-      tanggal TEXT NOT NULL
-    )`);
-
-    tx.executeSql(`CREATE TABLE IF NOT EXISTS pengeluaran (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      judul TEXT NOT NULL,
-      jumlah INTEGER NOT NULL,
-      tanggal TEXT NOT NULL
-    )`);
-
-    tx.executeSql('SELECT COUNT(*) as count FROM users', [], (_, result) => {
-      if (result.rows.item(0).count === 0) {
-        seedData(tx);
-      }
-    });
   });
 };
 
-const seedData = tx => {
-  tx.executeSql(`INSERT INTO users (email, password, role, nama) VALUES
-    ('admin@kost.com', '123', 'admin', 'Admin Kost'),
-    ('budi@kost.com', '123', 'penyewa', 'Budi Santoso'),
-    ('sari@kost.com', '123', 'penyewa', 'Sari Dewi'),
-    ('doni@kost.com', '123', 'penyewa', 'Doni Pratama')`);
+export const loginUser = async (email, pass) => {
+  try {
+    const formData = new FormData();
+    formData.append('email', email);
+    formData.append('pass', pass);
 
-  tx.executeSql(`INSERT INTO kamar (nomor_kamar, fasilitas, harga, status) VALUES
-    ('A01', 'AC, WiFi, Kasur', 1200000, 'terisi'),
-    ('A02', 'AC, WiFi, Kasur', 1200000, 'terisi'),
-    ('B01', 'AC, WiFi, Kasur, TV', 1500000, 'terisi'),
-    ('B02', 'Kipas, Kasur', 800000, 'tersedia'),
-    ('C01', 'Kipas, Kasur', 800000, 'tersedia'),
-    ('C02', 'AC, Kasur', 1000000, 'perbaikan')`);
+    const response = await fetch(`${API_URL}/auth/login`, {
+      method: 'POST',
+      body: formData,
+    });
 
-  tx.executeSql(`INSERT INTO tagihan (id_user, kode_invoice, total, jatuh_tempo, status) VALUES
-    (2, 'INV-2026-0301', 1200000, '2026-03-10', 'belum_bayar'),
-    (3, 'INV-2026-0302', 1200000, '2026-03-10', 'belum_bayar'),
-    (4, 'INV-2026-0303', 1500000, '2026-03-15', 'telat'),
-    (2, 'INV-2026-0201', 1200000, '2026-02-10', 'lunas'),
-    (3, 'INV-2026-0202', 1200000, '2026-02-10', 'lunas')`);
+    const result = await response.json();
 
-  tx.executeSql(`INSERT INTO keluhan (id_user, judul, status, tanggal) VALUES
-    (2, 'AC tidak dingin', 'pending', '2026-02-25'),
-    (3, 'Lampu mati', 'pending', '2026-02-26'),
-    (4, 'Kran bocor', 'selesai', '2026-02-20'),
-    (2, 'WiFi lambat', 'proses', '2026-02-28')`);
-
-  tx.executeSql(`INSERT INTO pengeluaran (judul, jumlah, tanggal) VALUES
-    ('Listrik', 500000, '2026-03-01'),
-    ('Air', 200000, '2026-03-01'),
-    ('Perbaikan AC', 350000, '2026-03-05'),
-    ('Kebersihan', 280000, '2026-03-06')`);
+    if (result.status === 'success') {
+      return {
+        id: result.data.id_auth,
+        email: result.data.email,
+        role: result.data.role,
+        nama: result.data.email.split('@')[0],
+        token: result.data.token,
+      };
+    }
+    return null;
+  } catch (error) {
+    console.error('Login API Error:', error);
+    throw error;
+  }
 };
 
-export const loginUser = (email, password) => {
+export const saveSession = (id, email, role, nama, token) => {
+  db.transaction(tx => {
+    tx.executeSql('DELETE FROM session');
+
+    tx.executeSql(
+      'INSERT INTO session (id, email, role, nama, token) VALUES (?, ?, ?, ?, ?)',
+      [id, email, role, nama, token],
+    );
+  });
+};
+
+export const getSession = () => {
   return new Promise((resolve, reject) => {
     db.transaction(tx => {
       tx.executeSql(
-        'SELECT * FROM users WHERE email = ? AND password = ? LIMIT 1',
-        [email, password],
+        'SELECT * FROM session LIMIT 1',
+        [],
         (_, result) => {
           if (result.rows.length > 0) {
             resolve(result.rows.item(0));
@@ -110,128 +79,154 @@ export const loginUser = (email, password) => {
   });
 };
 
-// Session
-export const saveSession = (id, email, role, nama) => {
-  db.transaction(tx => {
-    tx.executeSql('DROP TABLE IF EXISTS session');
-    tx.executeSql(`CREATE TABLE IF NOT EXISTS session (
-      id INTEGER, email TEXT, role TEXT, nama TEXT
-    )`);
-    tx.executeSql(
-      'INSERT INTO session (id, email, role, nama) VALUES (?, ?, ?, ?)',
-      [id, email, role, nama],
-    );
-  });
-};
-
-export const getSession = () => {
-  return new Promise((resolve, reject) => {
-    db.transaction(tx => {
-      tx.executeSql(
-        'CREATE TABLE IF NOT EXISTS session (id INTEGER, email TEXT, role TEXT, nama TEXT)',
-        [],
-        () => {
-          tx.executeSql(
-            'SELECT * FROM session LIMIT 1',
-            [],
-            (_, result) => {
-              if (result.rows.length > 0) {
-                resolve(result.rows.item(0));
-              } else {
-                resolve(null);
-              }
-            },
-            error => reject(error),
-          );
-        },
-      );
-    });
-  });
-};
-
 export const clearSession = () => {
   db.transaction(tx => {
     tx.executeSql('DELETE FROM session');
   });
 };
 
-// Admin Dashboard
 export const getAdminStats = () => {
-  return new Promise((resolve, reject) => {
-    db.transaction(tx => {
-      const stats = {};
+  return new Promise(async (resolve, reject) => {
+    try {
+      const session = await getSession();
+      console.log(session);
 
-      tx.executeSql('SELECT COUNT(*) as total FROM kamar', [], (_, r) => {
-        stats.totalKamar = r.rows.item(0).total;
+      const response = await fetch(`${API_URL}/dashboard/admin`, {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${session.token}`,
+        },
       });
-      tx.executeSql(
-        "SELECT COUNT(*) as total FROM kamar WHERE status = 'terisi'",
-        [],
-        (_, r) => {
-          stats.terisi = r.rows.item(0).total;
-        },
-      );
-      tx.executeSql(
-        "SELECT COUNT(*) as total FROM kamar WHERE status = 'tersedia'",
-        [],
-        (_, r) => {
-          stats.tersedia = r.rows.item(0).total;
-        },
-      );
-      tx.executeSql(
-        "SELECT COUNT(*) as total FROM keluhan WHERE status = 'pending'",
-        [],
-        (_, r) => {
-          stats.keluhanPending = r.rows.item(0).total;
-        },
-      );
-      tx.executeSql(
-        "SELECT SUM(jumlah) as total FROM pengeluaran WHERE tanggal LIKE '2026-03%'",
-        [],
-        (_, r) => {
-          stats.pengeluaran = r.rows.item(0).total ?? 0;
-        },
-      );
-      tx.executeSql(
-        'SELECT COUNT(*) as total FROM users WHERE role = ?',
-        ['penyewa'],
-        (_, r) => {
-          stats.tamu = r.rows.item(0).total;
-          resolve(stats);
-        },
-        error => reject(error),
-      );
-    });
+
+      const result = await response.json();
+
+      if (result.status === 'success') {
+        const d = result.data;
+
+        let totalKamar = 0,
+          terisi = 0,
+          tersedia = 0;
+        d.kamar.forEach(row => {
+          totalKamar += parseInt(row.total);
+          if (row.status_kamar === 'terisi') terisi += parseInt(row.total);
+          if (row.status_kamar === 'tersedia') tersedia += parseInt(row.total);
+        });
+
+        const stats = {
+          pengeluaran: d.pengeluaran[0]?.sum ?? 0,
+          tamu: d.tamu[0]?.count ?? 0,
+          totalKamar,
+          terisi,
+          tersedia,
+          keluhanPending: d.keluhan[0]?.count ?? 0,
+        };
+
+        db.transaction(tx => {
+          tx.executeSql(
+            `INSERT OR REPLACE INTO dashboard_cache (key, data) VALUES (?, ?)`,
+            ['admin', JSON.stringify(stats)],
+          );
+        });
+
+        resolve(stats);
+      } else {
+        reject(new Error('Server returned an error'));
+      }
+    } catch (error) {
+      console.log('Network failed, loading from SQLite cache...');
+
+      db.transaction(tx => {
+        tx.executeSql(
+          `SELECT data FROM dashboard_cache WHERE key = 'admin'`,
+          [],
+          (_, results) => {
+            if (results.rows.length > 0) {
+              resolve(JSON.parse(results.rows.item(0).data));
+            } else {
+              reject(new Error('No offline data available'));
+            }
+          },
+          (_, err) => reject(err),
+        );
+      });
+    }
   });
 };
 
-// Penyewa Dashboard
-export const getPenyewaStats = id_user => {
-  return new Promise((resolve, reject) => {
-    db.transaction(tx => {
-      const data = {};
+export const getPenyewaStats = () => {
+  return new Promise(async (resolve, reject) => {
+    try {
+      const session = await getSession();
+      console.log(session);
 
-      tx.executeSql('SELECT * FROM kamar LIMIT 1', [], (_, r) => {
-        data.kamar = r.rows.length > 0 ? r.rows.item(0) : null;
+      const response = await fetch(`${API_URL}/dashboard/penyewa`, {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${session.token}`,
+        },
       });
 
-      tx.executeSql(
-        "SELECT * FROM tagihan WHERE id_user = ? AND status IN ('belum_bayar', 'telat') ORDER BY jatuh_tempo ASC LIMIT 1",
-        [id_user],
-        (_, r) => {
-          data.tagihan = r.rows.length > 0 ? r.rows.item(0) : null;
-        },
-      );
+      const result = await response.json();
 
-      tx.executeSql(
-        "SELECT COUNT(*) as total FROM keluhan WHERE id_user = ? AND status = 'pending'",
-        [id_user],
-        (_, r) => {
-          data.keluhanPending = r.rows.item(0).total;
-          resolve(data);
-        },
-        error => reject(error),
-      );
-    });
+      if (result.status === 'success') {
+        const data = result.data;
+
+        let keluhanPending = 0;
+        if (data.keluhan && Array.isArray(data.keluhan)) {
+          const pendingRow = data.keluhan.find(
+            k => k.status_keluhan === 'pending',
+          );
+          if (pendingRow) keluhanPending = parseInt(pendingRow.total);
+        }
+
+        const stats = {
+          kamar: data.kamar
+            ? {
+                nomor_kamar: data.kamar.nomor_kamar,
+                fasilitas: data.kamar.fasilitas,
+                harga: data.kamar.harga_bulanan,
+                status: data.kamar.status_sewa,
+              }
+            : null,
+          tagihan: data.tagihan
+            ? {
+                kode_invoice: data.tagihan.kode_invoice,
+                total: data.tagihan.total_tagihan,
+                jatuh_tempo: data.tagihan.tanggal_jatuh_tempo,
+                status: data.tagihan.status_tagihan,
+              }
+            : null,
+          keluhanPending: keluhanPending,
+        };
+
+        db.transaction(tx => {
+          tx.executeSql(
+            `INSERT OR REPLACE INTO dashboard_cache (key, data) VALUES (?, ?)`,
+            ['penyewa', JSON.stringify(stats)],
+          );
+        });
+
+        resolve(stats);
+      } else {
+        reject(new Error('Server returned an error'));
+      }
+    } catch (error) {
+      console.log('Network failed, loading from SQLite cache...');
+
+      db.transaction(tx => {
+        tx.executeSql(
+          `SELECT data FROM dashboard_cache WHERE key = 'penyewa'`,
+          [],
+          (_, results) => {
+            if (results.rows.length > 0) {
+              resolve(JSON.parse(results.rows.item(0).data));
+            } else {
+              reject(new Error('No offline data available'));
+            }
+          },
+          (_, err) => reject(err),
+        );
+      });
+    }
   });
 };

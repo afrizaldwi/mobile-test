@@ -11,7 +11,7 @@ import {
 import { getPenyewaStats, getSession, clearSession } from '../db/database';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-const PenyewaDashboard = ({ onLogout }) => {
+const PenyewaDashboard = ({ navigation }) => {
   const [data, setData] = useState(null);
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -24,8 +24,9 @@ const PenyewaDashboard = ({ onLogout }) => {
     try {
       const s = await getSession();
       setSession(s);
-      const stats = await getPenyewaStats(s.id);
+      const stats = await getPenyewaStats();
       setData(stats);
+      console.log(stats);
     } catch (err) {
       Alert.alert('Error', 'Gagal mengambil data!');
       console.error(err);
@@ -34,9 +35,9 @@ const PenyewaDashboard = ({ onLogout }) => {
     }
   };
 
-  const handleLogout = async () => {
-    await clearSession();
-    onLogout();
+  const handleLogout = () => {
+    clearSession();
+    navigation.replace('login');
   };
 
   if (loading) {
@@ -66,7 +67,7 @@ const PenyewaDashboard = ({ onLogout }) => {
           <View style={styles.divider} />
           <Row label="Nomor Kamar" value={data?.kamar?.nomor_kamar ?? '-'} />
           <Row label="Fasilitas" value={data?.kamar?.fasilitas ?? '-'} />
-          <Row label="Status" value={data?.kamar?.status ?? '-'} />
+          <Row label="Status Kamar" value={data?.kamar?.status ?? '-'} />
           <Row
             label="Harga Bulanan"
             value={
@@ -84,7 +85,14 @@ const PenyewaDashboard = ({ onLogout }) => {
           />
           <Row label="Nominal" value={nominal} />
           <Row label="Jatuh Tempo" value={data?.tagihan?.jatuh_tempo ?? '-'} />
-          <Row label="Status" value={data?.tagihan?.status ?? '-'} />
+          <Row
+            label="Status Tagihan"
+            value={
+              data?.tagihan?.status
+                ? data?.tagihan?.status.split('_').join(' ')
+                : '-'
+            }
+          />
         </View>
 
         <View style={styles.card}>
